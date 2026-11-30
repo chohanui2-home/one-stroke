@@ -558,18 +558,22 @@ var GameRec = (function () {
     try { return !!cfg.progress(); } catch (e) { return false; }
   }
 
+  /* PostgREST 는 본문 키로 함수를 고르므로, update 에는 update 함수의 인자만 보낸다 */
   function bodyFor(r, id) {
     var b = {
       p_game_id: cfg.id,
-      p_game_title: cfg.title,
       p_grade: CH.g,
       p_student_num: CH.n,
-      p_student_name: CH.s || null,
       p_score: r.score,
       p_detail: r.detail || null,
       p_duration_sec: r.dur
     };
-    if (id) { b.p_id = id; }
+    if (id) {
+      b.p_id = id;
+    } else {
+      b.p_game_title = cfg.title;
+      b.p_student_name = CH.s || null;
+    }
     return b;
   }
 
@@ -590,7 +594,7 @@ var GameRec = (function () {
 
     var useId = !!saved.id;
     saving = true;
-    post(useId ? 'game_record_update' : 'game_record_submit', bodyFor(r, useId), function (err, data) {
+    post(useId ? 'game_record_update' : 'game_record_submit', bodyFor(r, useId ? saved.id : 0), function (err, data) {
       if (!err && data && data.ok) {
         if (!useId && data.id) { saved.id = data.id; }
         saved.fp = fp;
@@ -622,7 +626,7 @@ var GameRec = (function () {
     if (fp === saved.fp) { return; }
     var useId = !!saved.id;
     var url = API + '/rest/v1/rpc/' + (useId ? 'game_record_update' : 'game_record_submit');
-    var body = JSON.stringify(bodyFor(r, useId));
+    var body = JSON.stringify(bodyFor(r, useId ? saved.id : 0));
     try {
       if (typeof fetch === 'function') {
         fetch(url, {
