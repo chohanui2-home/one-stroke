@@ -913,8 +913,22 @@ var PUZZLES = [{"id":"1-1","stage":1,"no":1,"name":"나비","points":[[50.0,57.9
   var doneMap = {};
   var hintTimer = null, flashTimer = null;
   var advanceTimer = null;   /* pending automatic move to the next problem */
+  /* Hidden clock: the screen never shows it. It starts on the first touch
+     (startedAt) and stops when a problem is finished (lastSolvedAt), and the
+     record sent to the teacher's ledger carries it as durationSec. */
+  var startedAt = 0, lastSolvedAt = 0;
 
   function $(id) { return document.getElementById(id); }
+  function markStart() { if (!startedAt) { startedAt = Date.now(); } }
+  function elapsedSec() {
+    if (!startedAt || !lastSolvedAt) { return 0; }
+    return Math.max(0.1, Math.round((lastSolvedAt - startedAt) / 100) / 10);
+  }
+  function secText(sec) {
+    var s = Math.max(1, Math.round(sec));
+    var m = Math.floor(s / 60), r = s % 60;
+    return m ? (m + '분 ' + r + '초') : (r + '초');
+  }
   function key(a, b) { return a < b ? a + '-' + b : b + '-' + a; }
 
   function byId(id) {
@@ -1228,6 +1242,7 @@ var PUZZLES = [{"id":"1-1","stage":1,"no":1,"name":"나비","points":[[50.0,57.9
   function tryDraw(a, b) {
     var pz = cur();
     if (!pz) { return false; }
+    markStart();
     var k = key(a, b);
     if (!pz._set[k] || st.used[k] || a === b) { return false; }
     st.used[k] = true;
@@ -1245,6 +1260,8 @@ var PUZZLES = [{"id":"1-1","stage":1,"no":1,"name":"나비","points":[[50.0,57.9
   function finish() {
     var wasClear = stageDone(lastStage());
     st.complete = true;
+    lastSolvedAt = Date.now();
+    if (!startedAt) { startedAt = lastSolvedAt; }
     doneMap[cur().id] = 1;
     scheduleAdvance();
     /* 1~4단계를 깨도 기록 창은 띄우지 않고 그대로 다음 문제로 이어 간다.
@@ -1316,6 +1333,7 @@ var PUZZLES = [{"id":"1-1","stage":1,"no":1,"name":"나비","points":[[50.0,57.9
   function tapIndex(i) {
     var pz = cur();
     if (!pz || st.complete) { return false; }
+    markStart();
     var ok = false;
     if (!st.path.length) {
       st.path = [i];
@@ -1343,6 +1361,7 @@ var PUZZLES = [{"id":"1-1","stage":1,"no":1,"name":"나비","points":[[50.0,57.9
     if (ev.cancelable) { ev.preventDefault(); }
     var pz = cur();
     if (!pz) { return; }
+    markStart();
     if (cv.setPointerCapture) { try { cv.setPointerCapture(ev.pointerId); } catch (e) {} }
     st.dragging = true;
     st.pid = ev.pointerId;
@@ -1569,9 +1588,10 @@ var PUZZLES = [{"id":"1-1","stage":1,"no":1,"name":"나비","points":[[50.0,57.9
       id: 'one-stroke', title: '♡왕전초 한붓그리기왕!♡', modal: true, auto: true,
       progress: function () { return doneCount() > 0; },
       result: function () {
-        var n = doneCount(), top = maxStageDone();
-        return { score: n,
-                 detail: (top ? top + '단계까지 · ' : '') + n + '/25문제 완료' };
+        var n = doneCount(), top = maxStageDone(), sec = elapsedSec();
+        var detail = (top ? top + '단계까지 · ' : '') + n + '/25문제 완료';
+        if (sec > 0) { detail += ' · ' + secText(sec); }
+        return { score: n, detail: detail, durationSec: sec };
       }
     });
     var rb = $('recOpenBtn');
@@ -1655,6 +1675,7 @@ var PUZZLES = [{"id":"1-1","stage":1,"no":1,"name":"나비","points":[[50.0,57.9
     },
     dragStartPoint: function (i) {
       var pz = cur();
+      markStart();
       st.dragging = true;
       st.pid = 1;
       st.ptr = { x: pz.points[i][0], y: pz.points[i][1] };
@@ -1685,6 +1706,9 @@ var PUZZLES = [{"id":"1-1","stage":1,"no":1,"name":"나비","points":[[50.0,57.9
     nextTarget: nextTarget,
     cancelAdvance: cancelAdvance,
     doneMap: function () { return doneMap; },
+    durationSec: elapsedSec,
+    startedAt: function () { return startedAt; },
+    lastSolvedAt: function () { return lastSolvedAt; },
     render: function () { fitCanvas(); render(); },
     edgeKey: key,
     remaining: function () {
